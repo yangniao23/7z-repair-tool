@@ -1,0 +1,31 @@
+# Rust build output
+/target
+
+# 7z archives
+旧画像*.7z
+
+# Recovery output directories
+recovered_*/
+extracted/
+recovery_attempts/
+tmp/
+
+# Log files
+*.log
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Backup files
+*.bak
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Zone Identifier files
+*.Zone.Identifier
