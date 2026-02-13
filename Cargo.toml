@@ -1,0 +1,36 @@
+[package]
+name = "image_recovery"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "lzma_recovery"
+path = "src/main_lzma.rs"
+
+[[bin]]
+name = "sevenz_recovery"
+path = "src/main_sevenz.rs"
+
+[[bin]]
+name = "lzma_rs_recovery"
+path = "src/main_lzma_rs.rs"
+
+[[bin]]
+name = "advanced_recovery"
+path = "src/main_advanced.rs"
+
+[[bin]]
+name = "check_zero"
+path = "src/check_zero.rs"
+
+[[bin]]
+name = "truncate_zeros"
+path = "src/truncate_zeros.rs"
+
+[dependencies]
+rayon = "1.10"
+memmap2 = "0.9"
+xz2 = "0.1"
+sevenz-rust = "0.6"
+lzma-rs = "0.3"
+jpeg-decoder = "0.3"
