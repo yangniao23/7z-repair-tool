@@ -10,47 +10,52 @@ pub struct DecodeConfig {
 }
 
 pub fn is_lzma2_candidate(control: u8) -> bool {
-    control == 0x01 || control >= 0xE0
+    // LZMA2 control byte candidates:
+    // - 0x01: uncompressed with reset
+    // - 0x02: uncompressed without reset
+    // - 0x80..=0xBF: compressed chunks (standard)
+    // - 0xC0..=0xFF: compressed chunks with property/dictionary reset
+    control == 0x01 || control == 0x02 || (control >= 0x80)
 }
 
-pub fn try_lzma2_decode(mmap: &[u8], offset: usize, cfg: DecodeConfig) -> Option<Vec<u8>> {
+/// Returns (decompressed_data, consumed_bytes) to enable accurate position tracking
+pub fn try_lzma2_decode(mmap: &[u8], offset: usize, cfg: DecodeConfig) -> Option<(Vec<u8>, usize)> {
     use lzma_rs::lzma2_decompress;
 
     if offset >= mmap.len() {
         return None;
     }
 
-    // 最小限のデータ確保確認（制御バイト + 最小ヘッダ）
+    // 最小限のデータ確保確認
     let available = mmap.len() - offset;
     if available < 5 {
         return None;
     }
 
-    // メモリ使用量制限のため、入力データ量を制限
     let input_limit = available.min(cfg.input_limit);
     let input_slice = &mmap[offset..offset + input_limit];
     let mut input = Cursor::new(input_slice);
     let mut output = Vec::new();
 
-    // LZMA2デコード試行（lzma-rsライブラリ使用）
     match lzma2_decompress(&mut input, &mut output) {
         Ok(_) => {
-            // デコード成功時：サイズ範囲内なら返す
-            if output.len() > cfg.min_jpeg_size && output.len() <= cfg.max_decode_size {
-                Some(output)
+            let consumed = input.position() as usize;
+            // 修正: 制限を極限まで下げ、デコード成功なら原則採用する
+            if output.len() >= 4 && output.len() <= cfg.max_decode_size {
+                Some((output, consumed))
             } else {
                 None
             }
         }
         Err(_) => {
-            // デコード失敗時でも、JPEG署名があればリカバリ試行
-            // （部分的なLZMA2ストリームでもファイルが抽出できる場合がある）
+            let consumed = input.position() as usize;
+            // エラー時でも、指定された最小サイズ以上のJPEG署名があれば救う
             let validator = JpegValidator::new(cfg.min_jpeg_size);
-            if output.len() > cfg.min_jpeg_size
+            if output.len() >= cfg.min_jpeg_size
                 && output.len() <= cfg.max_decode_size
                 && validator.has_signature(&output)
             {
-                Some(output)
+                Some((output, consumed))
             } else {
                 None
             }
@@ -65,6 +70,8 @@ mod tests {
     #[test]
     fn is_lzma2_candidate_matches_controls() {
         assert!(is_lzma2_candidate(0x01));
+        assert!(is_lzma2_candidate(0x02));
+        assert!(is_lzma2_candidate(0x80));
         assert!(is_lzma2_candidate(0xE0));
         assert!(!is_lzma2_candidate(0x00));
     }

@@ -9,11 +9,11 @@ OUTPUT_FILE = "broken_test.7z"   # 生成される破損ファイル
 # 削除するサイズ (48バイト)
 # ※ 小さなアーカイブの End Header は30~80バイト程度なので、
 #    これを削れば確実に「ヘッダだけ」が飛びます。
-CUT_BYTES = 48
+CUT_BYTES = 128
 
 # 事故現場に残されていた「亡霊シグネチャ」
 GHOST_SIGNATURE = b'\x37\x7A\xBC\xAF\x27\x1C\x00\x04'
-PADDING_SIZE = 48 - len(GHOST_SIGNATURE)  # 48バイトにするためのゼロ埋めサイズ
+PADDING_SIZE = CUT_BYTES - len(GHOST_SIGNATURE)  # 48バイトにするためのゼロ埋めサイズ
 
 def main():
     if not os.path.exists(INPUT_FILE):

@@ -1,7 +1,8 @@
 use jpeg_decoder::Decoder;
 use std::io::Cursor;
 
-use crate::file::{DecodedFile, FileDecoder};
+use crate::exif_utils::extract_exif_datetime;
+use crate::file::{DecodedFile, FileDecoder, FileKind};
 
 #[derive(Clone, Copy)]
 pub struct JpegValidator {
@@ -38,10 +39,10 @@ impl JpegValidator {
             return false;
         }
 
-        // jpeg-decoderライブラリでJPEG構造を検証
-        // （正式なデコードを試みることで、破損ファイルを除外）
+        // 修正点: decode() ではなく read_info() を使用
+        // ヘッダのみを解析するため、ピクセルデコードより数千倍高速
         let mut decoder = Decoder::new(Cursor::new(data));
-        decoder.decode().is_ok()
+        decoder.read_info().is_ok()
     }
 }
 
@@ -56,6 +57,12 @@ impl JpegScanner {
         }
     }
 
+    /// Generate filename from JPEG data based on EXIF datetime
+    /// Returns "nom-exif_{id}" if EXIF data is missing
+    pub fn generate_filename(&self, data: &[u8], id: usize) -> String {
+        extract_exif_datetime(data).unwrap_or_else(|| format!("nom-exif_{:06}", id))
+    }
+
     fn extract_raw_jpeg(&self, data: &[u8], start: usize) -> Option<Vec<u8>> {
         if start >= data.len() {
             return None;
@@ -66,13 +73,17 @@ impl JpegScanner {
         // iは2から開始（開始位置の0xFF 0xD8をスキップ）
         for i in 2..slice.len().saturating_sub(1) {
             if slice[i] == 0xFF && slice[i + 1] == 0xD9 {
-                let end = start + i + 2;
-                let jpeg_data = data[start..end].to_vec();
+                let end = i + 2;
+                let potential_jpeg = &slice[..end];
 
-                // 抽出したデータの構造をJPEGデコーダで検証
-                if self.validator.is_valid_structure(&jpeg_data) {
-                    return Some(jpeg_data);
+                // 修正点: to_vec() する前に、スライスに対して read_info() を実行
+                let mut decoder = Decoder::new(Cursor::new(potential_jpeg));
+                if decoder.read_info().is_ok() {
+                    return Some(potential_jpeg.to_vec());
                 }
+                
+                // 偽の終端マーカーが多すぎる場合への対策（オプション）
+                // if i > 10 * 1024 * 1024 { break; } // 10MB以上なら一旦諦めるなど
             }
         }
         None
@@ -104,15 +115,22 @@ impl JpegScanner {
 }
 
 impl FileDecoder for JpegScanner {
-    fn kind(&self) -> &'static str {
-        "jpg"
+    fn kind(&self) -> FileKind {
+        FileKind::Jpeg
     }
 
     fn scan(&self, data: &[u8]) -> Vec<DecodedFile> {
         self.scan_jpeg(data)
             .into_iter()
-            .map(|jpeg| DecodedFile { kind: "jpg", data: jpeg })
+            .map(|jpeg| DecodedFile {
+                kind: FileKind::Jpeg,
+                data: jpeg,
+            })
             .collect()
+    }
+
+    fn generate_filename(&self, data: &[u8], id: usize) -> String {
+        self.generate_filename(data, id)
     }
 }
 

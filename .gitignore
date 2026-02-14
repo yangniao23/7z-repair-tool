@@ -9,6 +9,7 @@ recovered_*/
 extracted/
 recovery_attempts/
 tmp/
+results/
 
 # Log files
 *.log

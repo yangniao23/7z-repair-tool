@@ -1,8 +1,8 @@
-input_file = "/home/ksmt/repair/旧画像.7z"
+input_file = "/home/ksmt/repair/旧画像_truncated.7z"
 output_dir = "/home/ksmt/repair/recovered_bruteforce"
 bad_output_dir = "/home/ksmt/repair/recovered_bruteforce_bad"
 
 scan_step = 1
 max_decode_size = 134217728
-min_jpeg_size = 30720
+min_jpeg_size = 512
 input_limit = 1073741824
