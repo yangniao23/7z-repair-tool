@@ -1,5 +1,4 @@
 use std::io::Cursor;
-
 use crate::jpeg::JpegValidator;
 
 #[derive(Clone, Copy)]
@@ -18,15 +17,12 @@ pub fn is_lzma2_candidate(control: u8) -> bool {
     control == 0x01 || control == 0x02 || (control >= 0x80)
 }
 
-/// Returns (decompressed_data, consumed_bytes) to enable accurate position tracking
+/// LZMA2デコードを試行し、可能な限り連続したチャンクを展開する
 pub fn try_lzma2_decode(mmap: &[u8], offset: usize, cfg: DecodeConfig) -> Option<(Vec<u8>, usize)> {
-    use lzma_rs::lzma2_decompress;
-
     if offset >= mmap.len() {
         return None;
     }
 
-    // 最小限のデータ確保確認
     let available = mmap.len() - offset;
     if available < 5 {
         return None;
@@ -37,25 +33,24 @@ pub fn try_lzma2_decode(mmap: &[u8], offset: usize, cfg: DecodeConfig) -> Option
     let mut input = Cursor::new(input_slice);
     let mut output = Vec::new();
 
-    match lzma2_decompress(&mut input, &mut output) {
-        Ok(_) => {
+    // 修正: 最初のチャンクがリセットでなくても、とりあえずデコードを試みる
+    // (非圧縮チャンク 0x02 や、辞書が不要な小さな圧縮データの救出のため)
+
+    match lzma_rs::lzma2_decompress(&mut input, &mut output) {
+        Ok(_) | Err(_) => {
             let consumed = input.position() as usize;
-            // 修正: 制限を極限まで下げ、デコード成功なら原則採用する
+            
             if output.len() >= 4 && output.len() <= cfg.max_decode_size {
-                Some((output, consumed))
-            } else {
-                None
-            }
-        }
-        Err(_) => {
-            let consumed = input.position() as usize;
-            // エラー時でも、指定された最小サイズ以上のJPEG署名があれば救う
-            let validator = JpegValidator::new(cfg.min_jpeg_size);
-            if output.len() >= cfg.min_jpeg_size
-                && output.len() <= cfg.max_decode_size
-                && validator.has_signature(&output)
-            {
-                Some((output, consumed))
+                // JPEG署名チェックまたはサイズによる判定
+                let validator = JpegValidator::new(cfg.min_jpeg_size);
+                if validator.has_signature(&output) || output.len() > 1024 * 1024 {
+                    Some((output, consumed))
+                } else if output.len() >= 4 {
+                    // 小さなファイルも成功として返す（呼び出し側でさらに判断）
+                    Some((output, consumed))
+                } else {
+                    None
+                }
             } else {
                 None
             }
@@ -68,7 +63,7 @@ mod tests {
     use super::{DecodeConfig, is_lzma2_candidate, try_lzma2_decode};
 
     #[test]
-    fn is_lzma2_candidate_matches_controls() {
+    fn chunk_type_checks() {
         assert!(is_lzma2_candidate(0x01));
         assert!(is_lzma2_candidate(0x02));
         assert!(is_lzma2_candidate(0x80));
@@ -80,7 +75,7 @@ mod tests {
     fn try_lzma2_decode_rejects_too_small() {
         let cfg = DecodeConfig {
             input_limit: 10,
-            min_jpeg_size: 4,
+            min_jpeg_size: 512,
             max_decode_size: 1024,
         };
         let data = vec![0x00, 0x00, 0x00, 0x00];

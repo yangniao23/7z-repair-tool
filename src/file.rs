@@ -2,6 +2,7 @@
 pub enum FileKind {
     Jpeg,
     Mov,
+    Wav,
     Unknown,
 }
 
@@ -10,6 +11,7 @@ impl FileKind {
         match self {
             FileKind::Jpeg => "jpg",
             FileKind::Mov => "mov",
+            FileKind::Wav => "wav",
             FileKind::Unknown => "bin",
         }
     }
