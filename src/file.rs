@@ -14,7 +14,9 @@ pub struct DecoderRegistry {
 
 impl DecoderRegistry {
     pub fn new() -> Self {
-        Self { decoders: Vec::new() }
+        Self {
+            decoders: Vec::new(),
+        }
     }
 
     pub fn register(mut self, decoder: Box<dyn FileDecoder>) -> Self {

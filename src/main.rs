@@ -1,11 +1,15 @@
 mod block;
 mod exif_utils;
+mod file;
 mod jpeg;
+mod mov;
 
 use block::{DecodeConfig, is_lzma2_candidate, try_lzma2_decode};
-use exif_utils::{extract_exif_datetime, unique_filename};
-use jpeg::{is_valid_jpeg_structure, scan_for_files};
+use exif_utils::{extract_exif_datetime, unique_filename, unique_filename_with_ext};
+use file::{DecodedFile, DecoderRegistry};
+use jpeg::{JpegScanner, JpegValidator};
 use memmap2::Mmap;
+use mov::MovScanner;
 use rayon::prelude::*;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -125,6 +129,9 @@ fn main() -> std::io::Result<()> {
         min_jpeg_size: config.min_jpeg_size,
         max_decode_size: config.max_decode_size,
     };
+    let registry = DecoderRegistry::new()
+        .register(Box::new(JpegScanner::new(config.min_jpeg_size)))
+        .register(Box::new(MovScanner::new()));
     let config = config.clone();
     // 各ブロックを並列処理
     blocks.par_iter().for_each(|&start_offset| {
@@ -160,7 +167,7 @@ fn main() -> std::io::Result<()> {
                 // 候補オフセットからLZMA2デコードを試行
                 if let Some(decompressed) = try_lzma2_decode(&mmap, local_offset, decode_cfg) {
                     // 展開データからJPEG等のファイルを検索
-                    let files = scan_for_files(&decompressed, config.min_jpeg_size);
+                    let files = registry.scan_all(&decompressed);
                     if !files.is_empty() {
                         println!(
                             " LZMAブロックを発見しました Offset: 0x{:0width$x} (LZMA2) -> {} files, Block size: {} bytes",
@@ -170,8 +177,8 @@ fn main() -> std::io::Result<()> {
                             width = offset_width
                         );
                         // 抽出されたファイルを保存
-                        for data in files {
-                            save_file(&data, &file_counter, &recovered_count, &config);
+                        for file in files {
+                            save_file(&file, &file_counter, &recovered_count, &config);
                         }
                     }
                 }
@@ -192,9 +199,13 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-fn save_file(data: &[u8], counter: &AtomicUsize, recovered: &AtomicUsize, config: &Config) {
-    // JPEG構造が有効かチェック
-    let is_good = is_valid_jpeg_structure(data, config.min_jpeg_size);
+fn save_file(file: &DecodedFile, counter: &AtomicUsize, recovered: &AtomicUsize, config: &Config) {
+    let validator = JpegValidator::new(config.min_jpeg_size);
+    let is_good = match file.kind {
+        "jpg" => validator.is_valid_structure(&file.data),
+        "mov" => true,
+        _ => false,
+    };
 
     // スレッドセーフなカウンタをインクリメント（atomicなので mutなし）
     let id = counter.fetch_add(1, Ordering::Relaxed);
@@ -207,10 +218,20 @@ fn save_file(data: &[u8], counter: &AtomicUsize, recovered: &AtomicUsize, config
         &config.bad_output_dir
     };
 
-    let base_name = extract_exif_datetime(data).unwrap_or_else(|| format!("noexif_{:06}", id));
-    let filename = unique_filename(dir, &base_name);
+    let (base_name, ext) = match file.kind {
+        "jpg" => (
+            extract_exif_datetime(&file.data).unwrap_or_else(|| format!("noexif_{:06}", id)),
+            "jpg",
+        ),
+        "mov" => (format!("mov_{:06}", id), "mov"),
+        _ => (format!("unknown_{:06}", id), "bin"),
+    };
+    let filename = match ext {
+        "jpg" => unique_filename(dir, &base_name),
+        _ => unique_filename_with_ext(dir, &base_name, ext),
+    };
     if let Ok(mut f) = OpenOptions::new().create(true).write(true).open(filename) {
-        let _ = f.write_all(data);
+        let _ = f.write_all(&file.data);
     }
 }
 
