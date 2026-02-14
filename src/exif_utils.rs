@@ -61,25 +61,29 @@ fn parse_exif_datetime_str(s: &str) -> Option<String> {
     Some(format!("{year}{month}{day}_{hour}{min}{sec}"))
 }
 
-pub fn unique_filename(dir: &str, base: &str) -> String {
-    let mut candidate = format!("{}/{}.jpg", dir, base);
+pub fn unique_filename_with_ext(dir: &str, base: &str, ext: &str) -> String {
+    let mut candidate = format!("{}/{}.{}", dir, base, ext);
     if !std::path::Path::new(&candidate).exists() {
         return candidate;
     }
 
     for i in 1..=999 {
-        candidate = format!("{}/{}_{:03}.jpg", dir, base, i);
+        candidate = format!("{}/{}_{:03}.{}", dir, base, i, ext);
         if !std::path::Path::new(&candidate).exists() {
             return candidate;
         }
     }
 
-    format!("{}/{}_overflow.jpg", dir, base)
+    format!("{}/{}_overflow.{}", dir, base, ext)
+}
+
+pub fn unique_filename(dir: &str, base: &str) -> String {
+    unique_filename_with_ext(dir, base, "jpg")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_exif_datetime_str, unique_filename};
+    use super::{parse_exif_datetime_str, unique_filename, unique_filename_with_ext};
 
     #[test]
     fn parse_exif_datetime_str_valid() {
@@ -113,6 +117,23 @@ mod tests {
 
         let generated = unique_filename(base_dir.to_str().unwrap(), base);
         assert!(generated.ends_with("20240214_101530_001.jpg"));
+
+        let _ = std::fs::remove_dir_all(&base_dir);
+    }
+
+    #[test]
+    fn unique_filename_with_ext_uses_extension() {
+        let base_dir = std::env::temp_dir().join(format!(
+            "repair_test_ext_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base_dir).unwrap();
+
+        let generated = unique_filename_with_ext(base_dir.to_str().unwrap(), "name", "mov");
+        assert!(generated.ends_with("name.mov"));
 
         let _ = std::fs::remove_dir_all(&base_dir);
     }

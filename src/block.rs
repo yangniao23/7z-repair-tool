@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use crate::jpeg::has_jpeg_signature;
+use crate::jpeg::JpegValidator;
 
 #[derive(Clone, Copy)]
 pub struct DecodeConfig {
@@ -45,9 +45,10 @@ pub fn try_lzma2_decode(mmap: &[u8], offset: usize, cfg: DecodeConfig) -> Option
         Err(_) => {
             // デコード失敗時でも、JPEG署名があればリカバリ試行
             // （部分的なLZMA2ストリームでもファイルが抽出できる場合がある）
+            let validator = JpegValidator::new(cfg.min_jpeg_size);
             if output.len() > cfg.min_jpeg_size
                 && output.len() <= cfg.max_decode_size
-                && has_jpeg_signature(&output, cfg.min_jpeg_size)
+                && validator.has_signature(&output)
             {
                 Some(output)
             } else {
