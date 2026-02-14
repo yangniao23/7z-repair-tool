@@ -1,11 +1,11 @@
 [package]
 name = "image_recovery"
 version = "0.1.0"
-edition = "2026"
+edition = "2024"
 
 [[bin]]
 name = "advanced_recovery"
-path = "src/main_advanced.rs"
+path = "src/main.rs"
 
 [[bin]]
 name = "check_zero"
@@ -22,3 +22,5 @@ xz2 = "0.1"
 sevenz-rust = "0.6"
 lzma-rs = "0.3"
 jpeg-decoder = "0.3"
+toml = "0.8"
+kamadak-exif = "0.6.1"
