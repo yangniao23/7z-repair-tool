@@ -30,3 +30,8 @@ Thumbs.db
 
 # Zone Identifier files
 *.Zone.Identifier
+analyze_gap.py
+debug_dump.bin
+gap_decompressed.bin
+mysterious_gap.bin
+recovery_full_log.txt
